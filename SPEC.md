@@ -4,7 +4,7 @@
 
 This document defines **AGEF v0.1.3** (Agent Governance Evidence Format), a pre-stable format for portable, tamper-evident AI agent session evidence.
 
-This specification is versioned independently from any implementation. Repositories MAY tag this text as `v0.1.3-seed`. A bundle's `manifest.json` `agef_version` (three-part semantic version; see Section 6) **MUST** name the highest feature layer the bundle uses: `"0.1.1"` for the baseline bundle format, `"0.1.2"` when the bundle carries detached signatures (`manifest.signatures[]`, Section 19), or `"0.1.3"` when it carries operator attestations (`manifest.operator_attestations[]`, Section 20). When a bundle already carries a head signature (Section 19), its `agef_version` is pinned by the `AGEF-SIG-v1` statement, which commits to that value; adding later additive metadata such as operator attestations (Section 20) **MUST NOT** change it, as that would invalidate the existing signature.
+This specification is versioned independently from any implementation. Repositories MAY tag this text as `v0.1.3-seed`; editorial revisions that clarify verification without changing the wire format or any `agef_version` value are tagged `v0.1.3-rN` (this text is revision `r1`, 2026-11-01; see the changelog). A bundle's `manifest.json` `agef_version` (three-part semantic version; see Section 6) **MUST** name the highest feature layer the bundle uses: `"0.1.1"` for the baseline bundle format, `"0.1.2"` when the bundle carries detached signatures (`manifest.signatures[]`, Section 19), or `"0.1.3"` when it carries operator attestations (`manifest.operator_attestations[]`, Section 20). When a bundle already carries a head signature (Section 19), its `agef_version` is pinned by the `AGEF-SIG-v1` statement, which commits to that value; adding later additive metadata such as operator attestations (Section 20) **MUST NOT** change it, as that would invalidate the existing signature.
 
 AGEF v0.1.2 and v0.1.3 are **additive minors**: the `signatures` and `operator_attestations` envelopes are OPTIONAL, and a bundle that omits both is byte-for-byte a valid v0.1.1 bundle. Within the `0.1.x` line, a reader **MUST** accept any `0.1.x` `agef_version` it does not specifically recognize and **MUST** ignore unknown `manifest.json` fields. A v0.1.1 or v0.1.2 reader therefore reads a v0.1.3 bundle unchanged, ignoring fields it does not recognize.
 
@@ -48,7 +48,16 @@ An AGEF bundle **MUST** be a `tar.zst` archive containing exactly these top-leve
 - `events.bin`
 - `objects/` (directory containing one file per object hash)
 
-Additional files **MAY** be present, but verifiers **MUST** ignore unknown non-normative files unless explicitly configured to reject them.
+Producers **SHOULD NOT** add other files. Verifiers **MAY** reject unknown files by default (a strict mode) and, if they do, **SHOULD** offer an option to ignore them; a verifier that ignores unknown files **MUST NOT** treat their contents as evidence.
+
+Regardless of mode, a verifier **MUST** reject an archive that:
+
+- contains more than one entry for `manifest.json`, `events.bin`, or the same `objects/<hex>` path (a later entry silently shadowing an earlier one would let two readers see different evidence);
+- names an object file whose name is not exactly the lowercase hex digest length of the active `hash_algorithm` (64 characters for `sha256` and `blake3`).
+
+A verifier **MUST NOT** read a non-regular entry (for example a symlink, hard link, or device) as `manifest.json`, `events.bin`, or an object, and in strict mode **MUST** reject an archive containing one.
+
+Verifiers **SHOULD** enforce a configurable limit on the total decompressed size of the archive to resist decompression bombs.
 
 ## 6. Manifest (`manifest.json`)
 
@@ -56,7 +65,7 @@ Additional files **MAY** be present, but verifiers **MUST** ignore unknown non-n
 
 It **MUST** contain:
 
-- `agef_version` (string, required): **MUST** be a three-part semantic version string (`major.minor.patch`). For this specification: `"0.1.1"`.
+- `agef_version` (string, required): **MUST** be a three-part semantic version string (`major.minor.patch`): `"0.1.1"`, `"0.1.2"`, or `"0.1.3"` for this specification, according to the highest feature layer the bundle uses (Section 1).
 - `producer` (object, required)
   - `name` (string, required)
   - `version` (string, required)
@@ -222,6 +231,7 @@ Each object referenced by any event hash field **MUST** exist as a file under `o
 Rules:
 - Object filenames **MUST** be hash digests.
 - Object bytes **MUST** hash to their filename digest.
+- Every object file **MUST** be referenced by at least one event. Writers **MUST NOT** include unreferenced objects, and verifiers **MUST** reject them: content outside the hash chain is not covered by the session head or by any signature, so it must not travel inside a bundle that otherwise verifies.
 - Objects are opaque bytes; AGEF does not require object MIME metadata in v0.1.
 
 ## 11. Hashing Rules
@@ -251,6 +261,7 @@ Within CBOR-encoded events, hashes **MUST** be encoded as CBOR byte strings (maj
 - The `akmon-journal` v0.1 reference implementation emits integer epoch seconds.
 - Implementations **MAY** use any internal storage format; AGEF canonical-CBOR requirements apply only to events emitted in `events.bin` and to bytes used for event hashing.
 - Timestamps in `manifest.json` **MUST** use RFC3339 strings.
+- A reader **MUST** reject an event timestamp it cannot represent exactly (for example one outside its supported range). It **MUST NOT** clamp, substitute, or default such a value, because that would let `events.bin` bytes change without the reader noticing.
 
 ## 13. Verification Procedure
 
@@ -264,7 +275,8 @@ Given a bundle, verifier **MUST**:
    - recompute event hash,
    - verify `sequence` monotonicity,
    - verify all `parents` resolve to previously seen events,
-   - verify all referenced content hashes resolve to files in `objects/`.
+   - verify all referenced content hashes resolve to files in `objects/`,
+   - for `ProviderCall`, verify the `attempts` invariants of Section 9.3 (at least one attempt; `attempt_number` starting at 1 and increasing by exactly 1; `started_at` non-decreasing across attempts).
 5. For each referenced object:
    - read bytes,
    - hash bytes with `manifest.hash_algorithm`,
@@ -273,7 +285,8 @@ Given a bundle, verifier **MUST**:
    - `manifest.event_count` equals decoded event count,
    - `manifest.object_count` equals object file count,
    - `manifest.session.head` equals terminal event hash,
-   - `SessionStart` is reachable ancestor of head.
+   - `SessionStart` is reachable ancestor of head,
+   - every file under `objects/` is referenced by at least one event (Section 10).
 
 Verifiers **MUST** fail on first invariant violation in default operation. Verifiers **MAY** offer an optional "report-all mode" that continues past failures and emits a complete diagnostic report; behavior in this mode is implementation-defined.
 
@@ -295,7 +308,11 @@ A reader/verifier **MUST** reject if any of the following occur:
 - missing referenced object,
 - object hash mismatch,
 - sequence gaps or duplicates,
-- head mismatch against manifest.
+- head mismatch against manifest,
+- unreferenced object files (Section 10),
+- duplicate archive entries for normative paths, or malformed object filenames (Section 5), and in strict mode non-regular entries,
+- event timestamps the reader cannot represent exactly (Section 12),
+- `ProviderCall` attempts violating Section 9.3.
 
 A reader **MAY** expose partial diagnostics for corrupted bundles but **MUST NOT** claim successful verification unless all required checks pass.
 
@@ -321,6 +338,9 @@ Implications:
 - AGEF v0.1.3 defines an OPTIONAL operator-attestation layer (Section 20). A successful check proves only that a known *key* signed the claim; "verified" **MUST NOT** be presented as proof of the self-asserted identity string (`operator_id`/`display_name`/`role`/`org`). Binding a name to a key is an out-of-band trust decision.
 - Bundles may contain sensitive content; storage and sharing controls **MUST** be handled by operators.
 - Verification checks integrity, not semantic correctness of model/tool outputs.
+- **Time is not signed.** Neither `AGEF-SIG-v1` (Section 19) nor `AGEF-OPERATOR-v1` (Section 20) covers a timestamp. `created_at` values, `session.created_at`/`ended_at`, and event timestamps are producer-clock assertions, so a valid signature does not prove *when* a session existed or was sealed. Deployments that must prove existence-at-time **SHOULD** obtain an RFC 3161 timestamp token over the signed statement bytes and keep it with the bundle (Section 19.6). Native embedding of such tokens is a possible future additive layer.
+- **Untrusted text.** Every manifest string (for example `producer`, `key_id`, `scheme`, and operator identity fields) is attacker-controlled. Verifiers **SHOULD** escape control characters (C0, DEL, C1) and bidirectional or invisible format characters before displaying them, so a crafted bundle cannot forge verifier output on a terminal.
+- **Integrity-only results.** For an unsigned bundle, or one whose signatures were not checked against a trusted key, a passing integrity check shows only that the contents are internally consistent with `session.head`. Anyone can modify the contents and recompute a consistent head. Verifiers **SHOULD** make clear in their output whether a signature was verified by a trusted key.
 
 ## 17. Implementation Notes (Non-Normative)
 
@@ -342,7 +362,11 @@ AGEF defines two conformance profiles in v0.1:
 
 A Substrate Profile implementation **MUST** be able to produce Bundle Profile output via an export pathway when required.
 
-`akmon-journal` is currently a Substrate Profile implementation. Akmon's planned Phase 4 export/import functionality is intended to provide Bundle Profile capability.
+Akmon implements both profiles: `akmon-journal` is a Substrate Profile implementation, and `akmon bundle export`/`import`, `akmon seal`, and the standalone `agef-verify` verifier provide Bundle Profile capability (Akmon v2.0.0 and later; v3.0.0 enforces the clarified rejection rules of this revision).
+
+### 17.2 Capture Fidelity (Non-Normative)
+
+AGEF proves that recorded evidence was not altered. It does not prove the recording was complete. A bundle built from another system's telemetry, such as OpenTelemetry GenAI traces, may carry only structure and metadata, without message content. Producers **SHOULD** record how complete their capture was inside the hashed session (for example in the `SessionStart` configuration object), so the claim is covered by the head and by any signature. Verifiers **SHOULD** surface it. Akmon records `capture_level` as `full`, `partial`, or `structural` for imported sessions.
 
 ## 18. Licensing Note for Spec Text
 
@@ -400,13 +424,15 @@ openssl pkeyutl -verify -pubin -inkey pubkey.pem -rawin -in statement.bin -sigfi
 
 An Ed25519 public key in SPKI DER form is the fixed 12-byte prefix `30 2a 30 05 06 03 2b 65 70 03 21 00` followed by the raw 32-byte public key (44 bytes total); `pubkey.pem` is the PEM encoding of those bytes. The `key_id` recorded in `manifest.signatures[]` is the lowercase-hex SHA-256 of the raw 32-byte key.
 
+An `openssl` check of this statement proves only that the holder of the key signed the stated `session_id` and `head`. It does not, by itself, show that the bundle's events and objects hash to that head. That binding comes from the Section 13 integrity procedure, run by any conforming AGEF verifier or an independent re-implementation. A verifier that exports `openssl` artifacts **SHOULD** run Section 13 and the signature check first and refuse to emit artifacts for a bundle that fails either.
+
 ### 19.6 Trust Model
 
-Public keys are distributed out of band; AGEF specifies no PKI, web-of-trust, or transparency log in v0.1.2. Existence-at-time anchoring (e.g. RFC-3161 timestamping or a transparency log such as Rekor) is a possible future additive layer, not part of v0.1.2.
+Public keys are distributed out of band; AGEF specifies no PKI, web-of-trust, or transparency log in v0.1.2. Existence-at-time anchoring (e.g. RFC-3161 timestamping or a transparency log such as Rekor) is a possible future additive layer, not part of v0.1.2. Until then, an RFC 3161 token can be obtained externally over the `AGEF-SIG-v1` statement bytes (for example `openssl ts -query -data statement.bin -sha256 -cert`) and verified with `openssl ts -verify`, kept alongside the bundle.
 
 ## 20. Operator Attestations (v0.1.3, OPTIONAL)
 
-AGEF v0.1.3 defines an OPTIONAL operator-attestation envelope so a session's *human/role accountability* can be asserted and checked independently of who produced or sealed it. It targets the accountable-operator axis that record-keeping and human-oversight regimes call for (e.g. EU AI Act Art. 14 and Art. 12(3)) without introducing a PKI, DID, directory, or cloud dependency. It is additive: it never alters the event hash chain, the objects store, any content hash, the `signatures[]` envelope, or the `AGEF-SIG-v1` head statement (Section 19). An operator attestation is a *separately-signed* claim and is **never** folded into `AGEF-SIG-v1`.
+AGEF v0.1.3 defines an OPTIONAL operator-attestation envelope so a session's *human/role accountability* can be asserted and checked independently of who produced or sealed it. It records the accountable-operator axis that review, sign-off, and human-oversight processes need, without introducing a PKI, DID, directory, or cloud dependency. It can help *evidence* oversight or sign-off, for example dated, signed test records under EU AI Act Annex IV point 2(g), but it does not by itself satisfy any legal obligation. Note in particular that the minimum log fields of EU AI Act Art. 12(3) apply only to Annex III point 1(a) systems. It is additive: it never alters the event hash chain, the objects store, any content hash, the `signatures[]` envelope, or the `AGEF-SIG-v1` head statement (Section 19). An operator attestation is a *separately-signed* claim and is **never** folded into `AGEF-SIG-v1`.
 
 ### 20.1 Signed Statement (`AGEF-OPERATOR-v1`)
 

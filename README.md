@@ -11,7 +11,9 @@ On top of the baseline bundle format, AGEF defines two optional, additive layers
 
 A bundle sets `agef_version` (a three-part semantic version; see `SPEC.md` Section 6) to the highest layer it actually uses: `"0.1.1"` when it uses neither, `"0.1.2"` once it carries signatures, and `"0.1.3"` once it carries operator attestations. Because every layer is additive, an older reader still reads a newer bundle and simply ignores the fields it does not recognize.
 
-The reference implementation is [Akmon](https://github.com/radotsvetkov/akmon) (**v2.0.0** and later ship bundle export and import, with journaling in `akmon-journal`).
+The reference implementation is [Akmon](https://github.com/radotsvetkov/akmon). Akmon v2.0.0 and later ship bundle export and import, with journaling in `akmon-journal`. Akmon **v3.0.0** adds `akmon seal`, which seals a session into a signed bundle in one step, and enforces the clarified verification rules of spec revision `v0.1.3-r1`. Its standalone `agef-verify` binary checks a bundle without the rest of Akmon.
+
+**What a verification proves.** A passing check shows the bundle is internally consistent with its session head. A verified signature further shows that a trusted key signed that head. Neither proves *when* the session happened, because time is not signed (see `SPEC.md` Section 16). For that, attach an external RFC 3161 timestamp.
 
 ## Conformance Profiles
 

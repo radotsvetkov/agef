@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for specification text revisions.
 
+## [0.1.3-r1] - 2026-11-01
+
+Editorial and verification-rule clarifications. There is no wire-format change and no new `agef_version` value; every valid v0.1.1–v0.1.3 bundle produced by a conforming writer remains valid. The clarified rules match what the reference implementation (Akmon v3.0.0) enforces.
+
+### Changed
+- **Section 5 (archive):** a verifier **MUST** reject duplicate entries for `manifest.json`, `events.bin`, or the same `objects/<hex>` path, and object filenames that are not exactly the lowercase hex digest length. A non-regular entry (symlink, hard link, device) **MUST NOT** be read as evidence, and in strict mode **MUST** cause rejection. Verifiers **MAY** reject unknown files by default (strict mode) and **SHOULD** offer an option to ignore them. A configurable decompressed-size limit is **RECOMMENDED**.
+- **Section 10 / 13 / 14 (objects):** unreferenced object files **MUST NOT** be written and **MUST** be rejected, because content outside the hash chain is not covered by the head or any signature.
+- **Section 12 / 14 (timestamps):** a reader **MUST** reject an event timestamp it cannot represent exactly, rather than clamping or defaulting it.
+- **Section 13 / 14 (`ProviderCall`):** the Section 9.3 attempt invariants are now an explicit verification step and rejection rule.
+- **Section 6:** `agef_version` text now lists `0.1.1`/`0.1.2`/`0.1.3`, consistent with Section 1 (it previously said only `"0.1.1"`).
+- **Section 16 (security):** time is not signed by either statement, so a signature does not prove *when*. The section recommends external RFC 3161 tokens, recommends escaping untrusted manifest text on display, and asks verifiers to state clearly whether a passing result was integrity-only.
+- **Section 19.5 / 19.6:** an `openssl` check proves only that a key signed `session_id` + `head`. The binding to content comes from the Section 13 procedure. Adds an interim external RFC 3161 recipe.
+- **Section 17:** Akmon now implements both conformance profiles. New non-normative Section 17.2 on recording capture fidelity inside the hashed session.
+
+### Corrected
+- **Section 20 and the 0.1.3-seed entry below** said operator attestations address EU AI Act Art. 14 / Art. 12(3). That overstated their scope. An attestation can help *evidence* oversight or sign-off, but it does not satisfy a legal obligation by itself, and the Art. 12(3) minimum fields apply only to Annex III point 1(a) systems.
+
 ## [0.1.3-seed] - 2026-06-06
 
 ### Added
