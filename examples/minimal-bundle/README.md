@@ -2,7 +2,15 @@
 
 This directory is a **concrete** AGEF v0.1.1 bundle: the normative layout from `SPEC.md` Section 5 (`manifest.json`, `events.bin`, `objects/<hex>`), plus a portable archive of the same bytes.
 
-**Why this example is still `v0.1.1`.** It is deliberately a baseline bundle — no signatures, no operator attestations — so its `agef_version` stays `"0.1.1"` even though the specification has since grown two optional layers: detached signatures (`manifest.signatures[]`, v0.1.2) and operator attestations (`manifest.operator_attestations[]`, v0.1.3). Both layers are additive and optional, so an unsigned, unattributed bundle like this one remains fully valid and verifies unchanged. To produce a signed or attested bundle instead, run `akmon bundle sign` or `akmon bundle attest`; each writes manifest metadata only and leaves the event hash chain and object hashes untouched.
+**Why this example says `0.1.1`.** Akmon 2.0.0 wrote this bundle and declared that value. `agef_version` does not say which optional layers a bundle uses; the presence of a field in `manifest.json` does (`SPEC.md` Section 1). The specification defines three optional layers:
+
+- detached signatures: `manifest.signatures[]`,
+- operator attestations: `manifest.operator_attestations[]`,
+- trusted timestamps: `manifest.timestamps[]`.
+
+This bundle has none of these fields, so it is unsigned, unattributed, and not timestamped. It is still fully valid.
+
+To add a layer to a copy, run `akmon bundle sign`, `akmon bundle attest`, or `akmon bundle timestamp` (Akmon 3.1.0). Each one changes only `manifest.json`; the events, the objects, and the session head stay the same. Signing or attesting this bundle also changes its `agef_version` to `0.1.3`, which is allowed only while it has no signature, attestation, or timestamp. `SPEC.md` Section 21.9 uses a signed copy of this bundle for its test vector.
 
 ## Producer and date
 

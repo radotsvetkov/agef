@@ -7,7 +7,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [0.1.4-seed] - 2027-01-01
 
-Adds OPTIONAL trusted timestamps and stricter archive rules. The text describes what the reference implementation does (Akmon 3.1.0, commit `b37acb4`).
+Adds OPTIONAL trusted timestamps and stricter archive rules. The text describes what the reference implementation does (Akmon 3.1.0).
 
 ### Added
 - **OPTIONAL trusted timestamps (`manifest.timestamps[]`), new Section 21.** Each entry holds one RFC 3161 token with `scheme` (`rfc3161`), `target` (`head-statement` or `signature`), `key_id` (only for `signature`), and `token` (base64 DER). At most 16 entries, at most 65536 bytes per token.
@@ -22,10 +22,12 @@ Adds OPTIONAL trusted timestamps and stricter archive rules. The text describes 
 - **`agef_version` no longer names the highest layer used.** The presence of a field signals its layer. Timestamps add no new `agef_version` value, and new bundles currently declare `0.1.3`. The earlier rule did not match the reference implementation, which declares `0.1.3` for every new bundle.
 - **`agef_version` is fixed** once a bundle carries a signature, an operator attestation, or a timestamp. The earlier text said this only for signatures.
 - **`key_id` is an unsigned hint** (Sections 16, 19.4, and 20.4). A verifier tries every trusted key and reports the `key_id` of the key that validated the signature.
+- **Malformed and unsupported entries (Sections 14, 19.4, and 20.4).** The outcomes for signatures and operator attestations now include malformed and unsupported scheme. Neither fails a verification by itself; `require-signature` and `require-operator` do not accept them. The hard failure applies to well-formed entries only.
 - **Stricter for strict verifiers.** Archives by other writers that hold, for example, owner names in tar headers are now rejected in strict mode. Packing the same content again fixes this.
 
 ### Corrected
 - The statement templates in Sections 19.1 and 20.1 showed a fixed `agef_version` (`0.1.2` and `0.1.3`). The signed value is the one the bundle declares. Sections 19.4 and 20.4 already said so.
+- The minimal bundle's README no longer says that `agef_version` depends on the layers used, and it lists all three optional layers. The bundle itself is unchanged.
 
 ## [0.1.3-r1] - 2026-11-01
 

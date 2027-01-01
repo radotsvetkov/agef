@@ -383,9 +383,9 @@ A reader/verifier **MUST** reject if any of the following occur:
 
 A reader **MAY** expose partial diagnostics for corrupted bundles but **MUST NOT** claim successful verification unless all required checks pass.
 
-When signature verification is performed against a trusted key (Section 19), a `signatures[]` entry that fails to verify under a trusted key matching its `key_id` **MUST** cause rejection. This signature-level check is independent of, and subsequent to, the integrity-level rejection rules above.
+When signature verification is performed against a trusted key (Section 19), a well-formed `signatures[]` entry that fails to verify under a trusted key matching its `key_id` **MUST** cause rejection. Entries with the outcome **malformed** or **unsupported scheme** do not cause rejection by themselves (Section 19.4). This signature-level check is independent of, and subsequent to, the integrity-level rejection rules above.
 
-When operator-attestation verification is performed (Section 20), a verifier **MUST NOT** attempt to verify an `operator_attestations[]` entry whose `statement_version` is not `"AGEF-OPERATOR-v1"` or whose `scheme` is not `"ed25519"` (domain-separation guard), and **MUST** treat an entry whose signed identity fields contain `\n` or `\r` as malformed. An entry that fails to verify under a trusted operator key matching its `key_id` **MUST** cause rejection. These checks are likewise independent of the integrity-level rules above.
+When operator-attestation verification is performed (Section 20), a verifier **MUST NOT** attempt to verify an `operator_attestations[]` entry whose `statement_version` is not `"AGEF-OPERATOR-v1"` or whose `scheme` is not `"ed25519"` (domain-separation guard), and **MUST** treat an entry whose signed identity fields contain `\n` or `\r` as malformed. A well-formed entry that fails to verify under a trusted operator key matching its `key_id` **MUST** cause rejection. Entries with the outcome **malformed** or **unsupported scheme** do not cause rejection by themselves (Section 20.4). These checks are likewise independent of the integrity-level rules above.
 
 When timestamp verification is performed with at least one trusted CA (Section 21), an entry with the outcome **invalid** **MUST** cause rejection. Entries with the outcome **malformed**, **unsupported**, or **untrusted** do not cause rejection by themselves. None of these outcomes changes the integrity verdict.
 
@@ -438,7 +438,7 @@ AGEF defines two conformance profiles in v0.1:
 
 A Substrate Profile implementation **MUST** be able to produce Bundle Profile output via an export pathway when required.
 
-Akmon implements both profiles: `akmon-journal` is a Substrate Profile implementation, and `akmon bundle export`/`import`, `akmon seal`, and the standalone `agef-verify` verifier provide Bundle Profile capability (Akmon v2.0.0 and later; v3.0.0 enforces the clarified rejection rules of revision `v0.1.3-r1`). Sections 5.1 and 21 describe Akmon at commit `b37acb47c573ffb809aeb189e6e05e403f9e77e8` (version 3.1.0), which adds `akmon bundle timestamp` and the `--tsa-ca`, `--tsa-cert`, and `--require-timestamp` options of `akmon bundle verify` and `agef-verify`.
+Akmon implements both profiles: `akmon-journal` is a Substrate Profile implementation, and `akmon bundle export`/`import`, `akmon seal`, and the standalone `agef-verify` verifier provide Bundle Profile capability (Akmon v2.0.0 and later; v3.0.0 enforces the clarified rejection rules of revision `v0.1.3-r1`). Sections 5.1 and 21 describe Akmon 3.1.0, which adds `akmon bundle timestamp` and the `--tsa-ca`, `--tsa-cert`, and `--require-timestamp` options of `akmon bundle verify` and `agef-verify`.
 
 ### 17.2 Capture Fidelity (Non-Normative)
 
@@ -485,14 +485,22 @@ Signatures live in `manifest.signatures[]` (Section 6). Because the head already
 
 Signature verification is OPTIONAL and runs only after, and independently of, the Section 13 integrity checks. Given one or more trusted public keys, a verifier reconstructs the `AGEF-SIG-v1` statement (§19.1) from the manifest's `agef_version`, `hash_algorithm`, `session.id`, and `session.head`, then verifies each `signatures[]` entry under its named `scheme`.
 
-The entry's `key_id` is an unsigned hint. The verifier **MUST** try every trusted key, not only the one that the `key_id` names. It **MUST** report the `key_id` computed from the trusted key that validated the signature. It **MAY** show the entry's own `key_id`, but only marked as claimed. Outcomes:
+The entry's `key_id` is an unsigned hint. The verifier **MUST** try every trusted key, not only the one that the `key_id` names. It **MUST** report the `key_id` computed from the trusted key that validated the signature. It **MAY** show the entry's own `key_id`, but only marked as claimed.
+
+The verifier checks the form of each entry first, in this order:
+
+1. `scheme` is not `"ed25519"` ⇒ **unsupported scheme**;
+2. `statement_version` is not `"AGEF-SIG-v1"`, or `signature` is not valid hex ⇒ **malformed**.
+
+Neither outcome is a failure by itself, even if the entry's `key_id` is that of a trusted key. The verifier **MUST NOT** report such an entry as verified. Every other entry is well-formed. Hex of the wrong length is well-formed in this sense, but no key validates it. Outcomes for well-formed entries:
 
 - a trusted key validates the signature ⇒ **verified**, whatever `key_id` the entry states;
 - no trusted key validates the signature, and the entry's `key_id` is that of a trusted key ⇒ **hard failure** (Section 14);
-- no trusted key validates the signature, and none has the entry's `key_id` ⇒ **unverified (no key)** — integrity is still established and this is not a failure;
-- no signatures present ⇒ **unsigned** — not a failure.
+- no trusted key validates the signature, and none has the entry's `key_id` ⇒ **unverified (no key)** — integrity is still established and this is not a failure.
 
-A verifier **MAY** offer a `require-signature` mode that treats absent or unverified signatures as failure.
+If no signatures are present, the bundle is **unsigned** — not a failure.
+
+A verifier **MAY** offer a `require-signature` mode that fails unless a trusted key verified at least one signature. Absent, unverified, malformed, and unsupported signatures do not satisfy it. A verifier that depends on a signature **SHOULD** use this mode: without it, a damaged entry does not fail the run.
 
 ### 19.5 Offline Verification with `openssl`
 
@@ -544,14 +552,22 @@ Attestations live in `manifest.operator_attestations[]` (Section 6), as manifest
 
 ### 20.4 Verification
 
-Operator verification is OPTIONAL and **independent** of both the Section 13 integrity checks and Section 19 head-signature verification. A verifier **MUST** reject any entry whose `statement_version` is not `"AGEF-OPERATOR-v1"` or whose `scheme` is not `"ed25519"` as a verification candidate **before** any signature check (domain-separation guard), and **MUST** treat an entry whose identity fields contain `\n` or `\r` as malformed. For each well-formed entry, the verifier reconstructs the `AGEF-OPERATOR-v1` statement (§20.1) from the manifest's protocol-context fields (`agef_version`, `hash_algorithm`), the `session.id` and `session.head`, and the entry's stored identity fields, then checks it against every trusted operator key. As in Section 19.4, the entry's `key_id` is an unsigned hint, and the verifier **MUST** report the `key_id` of the key that validated the attestation. Outcomes:
+Operator verification is OPTIONAL and **independent** of both the Section 13 integrity checks and Section 19 head-signature verification. A verifier **MUST** reject any entry whose `statement_version` is not `"AGEF-OPERATOR-v1"` or whose `scheme` is not `"ed25519"` as a verification candidate **before** any signature check (domain-separation guard), and **MUST** treat an entry whose identity fields contain `\n` or `\r` as malformed. The form of each entry is checked first, in this order:
+
+1. `scheme` is not `"ed25519"` ⇒ **unsupported scheme**;
+2. `statement_version` is not `"AGEF-OPERATOR-v1"`, an identity field contains `\n` or `\r`, or `signature` is not valid hex ⇒ **malformed**.
+
+As in Section 19.4, neither outcome is a failure by itself, even if the entry's `key_id` is that of a trusted operator key, and hex of the wrong length is well-formed but never validates.
+
+For each well-formed entry, the verifier reconstructs the `AGEF-OPERATOR-v1` statement (§20.1) from the manifest's protocol-context fields (`agef_version`, `hash_algorithm`), the `session.id` and `session.head`, and the entry's stored identity fields, then checks it against every trusted operator key. As in Section 19.4, the entry's `key_id` is an unsigned hint, and the verifier **MUST** report the `key_id` of the key that validated the attestation. Outcomes for well-formed entries:
 
 - a trusted key validates the signature ⇒ **verified**, whatever `key_id` the entry states;
 - no trusted key validates the signature, and the entry's `key_id` is that of a trusted key ⇒ **hard failure** (Section 14);
-- no trusted key validates the signature, and none has the entry's `key_id` ⇒ **unverified (no key)** — not a failure;
-- no attestations present ⇒ **unattributed** — not a failure.
+- no trusted key validates the signature, and none has the entry's `key_id` ⇒ **unverified (no key)** — not a failure.
 
-A verifier **MAY** offer a `require-operator` mode (absent or unverified ⇒ failure) and a `require-operator-key` mode (a specific trusted operator key **MUST** have validated an attestation; a matching `key_id` in the manifest is not enough, and the presence of arbitrary self-asserted text is never sufficient).
+If no attestations are present, the session is **unattributed** — not a failure.
+
+A verifier **MAY** offer a `require-operator` mode (no attestation verified by a trusted operator key ⇒ failure, including when entries are malformed or unsupported) and a `require-operator-key` mode (a specific trusted operator key **MUST** have validated an attestation; a matching `key_id` in the manifest is not enough, and the presence of arbitrary self-asserted text is never sufficient).
 
 ### 20.5 Honesty (Normative)
 
@@ -675,11 +691,11 @@ If `timestamps` is present and is not an array, the verifier reports it as malfo
 
 A digest algorithm other than SHA-256, SHA-384, or SHA-512, or a critical `TSTInfo` extension, makes the token unsupported.
 
-**Step 3. Find the signer certificate.** Look in the token and in the supplied TSA certificates for one that the token's signer identifier names. If several match, use the one that the signed certificate hashes name. The same certificate **MUST** be used for all later checks. If none is found, the outcome is untrusted.
+**Step 3. Find the signer certificate.** Look in the token and in the supplied TSA certificates for one that the token's signer identifier names. If several match, use the one that the first certificate identifier of each signing-certificate attribute names by its hash. The same certificate **MUST** be used for all later checks. If none is found, the outcome is untrusted.
 
 **Step 4. Check the content.**
 
-1. Every signed certificate hash in the token matches the signer certificate. An issuer and serial number stated next to a hash match it too.
+1. The first certificate identifier of each signing-certificate attribute names the signer certificate. Its hash **MUST** match that certificate, and so **MUST** its issuer and serial number if it states them. If the token has both `SigningCertificate` and `SigningCertificateV2`, this applies to the first identifier of each. Further identifiers name other certificates of the chain, such as CA certificates. They are parsed, but the verifier **MUST NOT** compare them with the signer certificate.
 2. The signer certificate may sign timestamps (Section 21.7).
 3. If `TSTInfo` names a TSA, the name is the subject or a subject alternative name of the signer certificate.
 4. The `messageDigest` attribute is the digest of the `TSTInfo` bytes.
@@ -692,7 +708,7 @@ A digest algorithm other than SHA-256, SHA-384, or SHA-512, or a critical `TSTIn
 
 - **verified**: all checks pass.
 - **invalid**: the signer chains to a trusted CA, but a check of step 4 fails. Also: a path leads to a trusted CA, but a certificate on it, the trusted CA included, was outside its validity at `genTime`, a CA's key usage does not allow signing certificates, or the trusted CA's path length constraint is exceeded. This is a hard failure (Section 14).
-- **untrusted** (`untrusted_no_anchor` in the reference implementation): no CA was supplied, the signer certificate was not found, or there is no path to a supplied CA. A certificate without `cA` TRUE cannot be part of a path. This outcome applies even if step 4 also failed, because anyone can make such a token. The verifier **SHOULD** mention the other defect.
+- **untrusted** (`untrusted_no_anchor` in the reference implementation): no CA was supplied, the signer certificate was not found, or there is no path to a supplied CA. A certificate without `cA` TRUE cannot issue another certificate on a path. In the reference implementation, a path also does not count if it exceeds the path length constraint of an intermediate CA, or if a CA key on it is an RSA key outside 2048 to 8192 bits (Section 21.7). This outcome applies even if step 4 also failed, because anyone can make such a token. The verifier **SHOULD** mention the other defect.
 - **unsupported**: the verifier cannot check an algorithm or feature that another tool may accept. It **MUST NOT** report this as invalid.
 - **malformed**: the entry or the token is not well formed.
 
@@ -725,7 +741,9 @@ A verifier **MAY** offer a `require-timestamp` mode that fails unless at least o
 
 - Each **MUST** have basic constraints with `cA` TRUE. One exception: a trusted CA **MAY** be a self-signed X.509 v1 certificate, which cannot carry the extension.
 - If a CA certificate has a key usage extension, it **MUST** contain `keyCertSign`.
-- Path length constraints apply, including that of the trusted CA. Self-issued certificates do not count.
+- Path length constraints apply, including that of the trusted CA. The reference implementation treats the two cases differently:
+  - Trusted CA: self-issued intermediate certificates do not count (RFC 5280 Section 4.2.1.9). If the constraint is exceeded, the outcome is invalid.
+  - Intermediate CA: every CA certificate below it counts, self-issued or not. If the constraint is exceeded, the outcome is untrusted, not invalid. This is stricter than RFC 5280, so another tool may accept such a chain.
 - If a CA certificate has an extended key usage extension without `id-kp-timeStamping` and without `anyExtendedKeyUsage`, the outcome is unsupported. Tools disagree on what it means.
 - An unknown critical extension in the trusted CA certificate makes the outcome unsupported.
 
@@ -738,7 +756,7 @@ A verifier **MAY** offer a `require-timestamp` mode that fails unless at least o
 
 **Revocation** is not checked (Section 16).
 
-**Algorithms** that the reference implementation checks, for the token and for the chain: RSA (PKCS #1 v1.5 and PSS, 2048 to 8192 bits) with SHA-256, SHA-384, or SHA-512; ECDSA on P-256 or P-384 with SHA-256 or SHA-384; and Ed25519 (in the token only with SHA-512 as the digest algorithm). Anything else is unsupported.
+**Algorithms** that the reference implementation checks, for the token and for the chain: RSA (PKCS #1 v1.5 and PSS, 2048 to 8192 bits) with SHA-256, SHA-384, or SHA-512; ECDSA on P-256 or P-384 with SHA-256 or SHA-384; and Ed25519 (in the token only with SHA-512 as the digest algorithm). Anything else is unsupported, with one exception. An RSA key outside 2048 to 8192 bits gives unsupported only when it is the signer's own key. When it is the key of a CA in the chain, the trusted CA included, the reference implementation reports untrusted.
 
 ### 21.8 Offline Verification with `openssl`
 

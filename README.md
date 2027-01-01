@@ -13,7 +13,7 @@ On top of the baseline bundle format, AGEF defines three optional, additive laye
 
 The presence of its field signals a layer, not `agef_version`. New bundles currently declare `"0.1.3"`, with or without timestamps. Every signature covers `agef_version`, so it never changes once a bundle is signed, attested, or timestamped. Every layer is additive: an older reader still reads a newer bundle and ignores the fields it does not recognize.
 
-The reference implementation is [Akmon](https://github.com/radotsvetkov/akmon). Akmon v2.0.0 and later ship bundle export and import, with journaling in `akmon-journal`. Akmon v3.0.0 adds `akmon seal`, which seals a session into a signed bundle in one step. Akmon 3.1.0 (commit `b37acb4`) implements this specification: it adds and checks timestamps and enforces the strict archive rules. Its standalone `agef-verify` binary checks a bundle without the rest of Akmon.
+The reference implementation is [Akmon](https://github.com/radotsvetkov/akmon). Akmon v2.0.0 and later ship bundle export and import, with journaling in `akmon-journal`. Akmon v3.0.0 adds `akmon seal`, which seals a session into a signed bundle in one step. Akmon 3.1.0 implements this specification: it adds and checks timestamps and enforces the strict archive rules. Its standalone `agef-verify` binary checks a bundle without the rest of Akmon.
 
 **What a verification proves.**
 
