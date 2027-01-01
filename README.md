@@ -2,18 +2,26 @@
 
 AGEF is an open specification for portable, tamper-evident AI-agent session evidence. It defines how a session can be represented as content-addressed objects plus merkle-linked events so evidence can be verified offline, transferred across systems, and reviewed by independent tools.
 
-**Status:** `v0.1.3` (pre-stable).
+**Status:** `v0.1.4` (pre-stable).
 
-On top of the baseline bundle format, AGEF defines two optional, additive layers:
+On top of the baseline bundle format, AGEF defines three optional, additive layers:
 
 - **Detached signatures** (`manifest.signatures[]`, added in v0.1.2) let anyone holding the signer's public key confirm that a session was sealed by a particular key, independently of the producer. See `SPEC.md` Section 19.
 - **Operator attestations** (`manifest.operator_attestations[]`, added in v0.1.3) record which accountable operator or role stands behind a session. This is a separately-signed claim whose key trust is established out of band. See `SPEC.md` Section 20.
 
-A bundle sets `agef_version` (a three-part semantic version; see `SPEC.md` Section 6) to the highest layer it actually uses: `"0.1.1"` when it uses neither, `"0.1.2"` once it carries signatures, and `"0.1.3"` once it carries operator attestations. Because every layer is additive, an older reader still reads a newer bundle and simply ignores the fields it does not recognize.
+- **Trusted timestamps** (`manifest.timestamps[]`, added in v0.1.4) store RFC 3161 tokens from a time-stamping authority. They show that the session head, or one signature over it, existed no later than a given time. See `SPEC.md` Section 21.
 
-The reference implementation is [Akmon](https://github.com/radotsvetkov/akmon). Akmon v2.0.0 and later ship bundle export and import, with journaling in `akmon-journal`. Akmon **v3.0.0** adds `akmon seal`, which seals a session into a signed bundle in one step, and enforces the clarified verification rules of spec revision `v0.1.3-r1`. Its standalone `agef-verify` binary checks a bundle without the rest of Akmon.
+The presence of its field signals a layer, not `agef_version`. New bundles currently declare `"0.1.3"`, with or without timestamps. Every signature covers `agef_version`, so it never changes once a bundle is signed, attested, or timestamped. Every layer is additive: an older reader still reads a newer bundle and ignores the fields it does not recognize.
 
-**What a verification proves.** A passing check shows the bundle is internally consistent with its session head. A verified signature further shows that a trusted key signed that head. Neither proves *when* the session happened, because time is not signed (see `SPEC.md` Section 16). For that, attach an external RFC 3161 timestamp.
+The reference implementation is [Akmon](https://github.com/radotsvetkov/akmon). Akmon v2.0.0 and later ship bundle export and import, with journaling in `akmon-journal`. Akmon v3.0.0 adds `akmon seal`, which seals a session into a signed bundle in one step. Akmon 3.1.0 (commit `b37acb4`) implements this specification: it adds and checks timestamps and enforces the strict archive rules. Its standalone `agef-verify` binary checks a bundle without the rest of Akmon.
+
+**What a verification proves.**
+
+- A passing integrity check shows that the bundle is consistent with its session head.
+- A verified signature also shows that a trusted key signed that head. It does not prove *when*.
+- An accepted timestamp also shows that the stamped bytes existed no later than the stated time, if you trust the time-stamping authority. It does not prove when the session ran. Certificate revocation is not checked.
+
+See `SPEC.md` Section 16 for the limits. Section 21.9 has a test vector for the timestamp statement.
 
 ## Conformance Profiles
 

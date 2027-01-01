@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for specification text revisions.
 
+## [0.1.4-seed] - 2027-01-01
+
+Adds OPTIONAL trusted timestamps and stricter archive rules. The text describes what the reference implementation does (Akmon 3.1.0, commit `b37acb4`).
+
+### Added
+- **OPTIONAL trusted timestamps (`manifest.timestamps[]`), new Section 21.** Each entry holds one RFC 3161 token with `scheme` (`rfc3161`), `target` (`head-statement` or `signature`), `key_id` (only for `signature`), and `token` (base64 DER). At most 16 entries, at most 65536 bytes per token.
+- **`AGEF-TIMESTAMP-v1` statement.** It is what a timestamp over a head signature covers. A timestamp over the session head covers the existing `AGEF-SIG-v1` statement.
+- Verification steps, the outcomes verified, invalid, untrusted, unsupported, and malformed, the conditions for accepting a time, and rules for the signer and CA certificates.
+- A test vector for both stamped statements (Section 21.9) and an `openssl ts -verify` recipe (Section 21.8).
+- **Strict archive rules (Section 5.1).** Exactly one zstd frame, only zeros after the end of the tar archive, zero padding after entries, no PAX or GNU extension entries, and no data in tar header fields that AGEF does not use.
+- Security considerations: what a timestamp does not prove, stripped timestamps, revocation, and TSA trust (Section 16).
+
+### Changed
+- **Timestamps do not affect integrity.** They change no hash and no signature. An invalid token from a trusted TSA fails the verification as a whole, but not the integrity check.
+- **`agef_version` no longer names the highest layer used.** The presence of a field signals its layer. Timestamps add no new `agef_version` value, and new bundles currently declare `0.1.3`. The earlier rule did not match the reference implementation, which declares `0.1.3` for every new bundle.
+- **`agef_version` is fixed** once a bundle carries a signature, an operator attestation, or a timestamp. The earlier text said this only for signatures.
+- **`key_id` is an unsigned hint** (Sections 16, 19.4, and 20.4). A verifier tries every trusted key and reports the `key_id` of the key that validated the signature.
+- **Stricter for strict verifiers.** Archives by other writers that hold, for example, owner names in tar headers are now rejected in strict mode. Packing the same content again fixes this.
+
+### Corrected
+- The statement templates in Sections 19.1 and 20.1 showed a fixed `agef_version` (`0.1.2` and `0.1.3`). The signed value is the one the bundle declares. Sections 19.4 and 20.4 already said so.
+
 ## [0.1.3-r1] - 2026-11-01
 
 Editorial and verification-rule clarifications. There is no wire-format change and no new `agef_version` value; every valid v0.1.1–v0.1.3 bundle produced by a conforming writer remains valid. The clarified rules match what the reference implementation (Akmon v3.0.0) enforces.
